@@ -6,21 +6,20 @@ import algo
 
 
 class Cell(enum.Enum):
-    WALL = "X"
+    WALL = "\033[1;31mX\033[0;0m"
     CLEAR = " "
-    START = "S"
-    EXIT = "E"
-    ROBOT = "R"
+    START = "\033[0;32mS\033[0;0m"
+    EXIT = "\033[0;32mE\033[0;0m"
 
     def __eq__(self, other):
         return self.value == other.value
 
 
 class Heading(enum.Enum):
-    UP = "↑"
-    LEFT = "←"
-    RIGHT = "→"
-    DOWN = "↓"
+    UP = "\033[0;32m\033[;1m↑\033[0;0m"
+    LEFT = "\033[0;32m\033[;1m←\033[0;0m"
+    RIGHT = "\033[0;32m\033[;1m→\033[0;0m"
+    DOWN = "\033[0;32m\033[;1m↓\033[0;0m"
 
 
 class Board:
