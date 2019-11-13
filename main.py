@@ -26,8 +26,10 @@ class Board:
     cells: List[List[Cell]]
     position: Tuple[int, int]
     heading: Heading
+    skip_render: bool
 
-    def __init__(self, cells: List[List[Cell]], position: Tuple[int, int], heading: Heading):
+    def __init__(self, skip_render: bool, cells: List[List[Cell]], position: Tuple[int, int], heading: Heading):
+        self.skip_render = skip_render
         self.cells = cells
         self.position = position
         self.heading = heading
@@ -64,11 +66,37 @@ class Board:
         elif self.heading == Heading.RIGHT:
             return self.position[0], self.position[1] + 1
 
+    def get_coordinates_left(self) -> Tuple[int, int]:
+        if self.heading == Heading.UP:
+            return self.position[0], self.position[1] - 1
+        elif self.heading == Heading.LEFT:
+            return self.position[0] + 1, self.position[1]
+        elif self.heading == Heading.DOWN:
+            return self.position[0], self.position[1] + 1
+        elif self.heading == Heading.RIGHT:
+            return self.position[0] - 1, self.position[1]
+
+    def get_coordinates_right(self) -> Tuple[int, int]:
+        if self.heading == Heading.UP:
+            return self.position[0], self.position[1] + 1
+        elif self.heading == Heading.LEFT:
+            return self.position[0] - 1, self.position[1]
+        elif self.heading == Heading.DOWN:
+            return self.position[0], self.position[1] - 1
+        elif self.heading == Heading.RIGHT:
+            return self.position[0] + 1, self.position[1]
+
     def get_cell_at(self, coordinates: Tuple[int, int]) -> Cell:
         return self.cells[coordinates[0]][coordinates[1]]
 
     def get_cell_ahead(self) -> Cell:
         return self.get_cell_at(self.get_coordinates_ahead())
+
+    def get_cell_left(self) -> Cell:
+        return self.get_cell_at(self.get_coordinates_left())
+
+    def get_cell_right(self) -> Cell:
+        return self.get_cell_at(self.get_coordinates_right())
 
     def move(self):
         new_coordinates = self.get_coordinates_ahead()
@@ -81,6 +109,8 @@ class Board:
         self.render()
 
     def render(self):
+        if self.skip_render:
+            return
         line = 0
         column = 0
         for line_data in self.cells:
@@ -128,7 +158,7 @@ def load_from_file(filename: str) -> Board:
                 data.append(line_data)
                 line_data = []
     data.append(line_data)
-    return Board(data, position, Heading.UP)
+    return Board(False, data, position, Heading.UP)
 
 
 def play(filename: str, algo):

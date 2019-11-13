@@ -1,10 +1,10 @@
 
-       XXXXX
-       X   X
-       X XEX
-       X XXX
-       X   X
-       X X X
-       X X X
-       X XSX
-       XXXXX
+       XXXXXXXXXXX
+       X   X XX  X
+       X XEX  X XX
+       X XXXX X  X
+       X         X
+       X X X XXXXX
+       X X X XXX X
+       X XSX     X
+       XXXXXXXXXXX
