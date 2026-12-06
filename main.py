@@ -1,172 +1,113 @@
-import enum
-import time
-from typing import List, Tuple
+"""Command-line entry point: run the algorithm from algo.py on a maze."""
+
+import argparse
+import sys
+from typing import Callable, List, Optional
 
 import algo
+from maze import Board, ExitReached, WallHit, load_from_file
+
+Algorithm = Callable[[Board], None]
+DEFAULT_MAX_STEPS = 1000
 
 
-class Cell(enum.Enum):
-    WALL = "\033[1;31mX\033[0;0m"
-    CLEAR = " "
-    START = "\033[0;32mS\033[0;0m"
-    EXIT = "\033[0;32mE\033[0;0m"
+def play(
+    filename: str,
+    algorithm: Algorithm,
+    *,
+    delay: float = 1.0,
+    max_steps: int = DEFAULT_MAX_STEPS,
+) -> int:
+    """Run ``algorithm`` on the maze and return a process exit code.
 
-    def __eq__(self, other):
-        return self.value == other.value
-
-
-class Heading(enum.Enum):
-    UP = "\033[0;32m\033[;1m↑\033[0;0m"
-    LEFT = "\033[0;32m\033[;1m←\033[0;0m"
-    RIGHT = "\033[0;32m\033[;1m→\033[0;0m"
-    DOWN = "\033[0;32m\033[;1m↓\033[0;0m"
-
-
-class Board:
-    cells: List[List[Cell]]
-    position: Tuple[int, int]
-    heading: Heading
-    skip_render: bool
-
-    def __init__(self, skip_render: bool, cells: List[List[Cell]], position: Tuple[int, int], heading: Heading):
-        self.skip_render = skip_render
-        self.cells = cells
-        self.position = position
-        self.heading = heading
-
-    def turn_left(self):
-        if self.heading == Heading.UP:
-            self.heading = Heading.LEFT
-        elif self.heading == Heading.LEFT:
-            self.heading = Heading.DOWN
-        elif self.heading == Heading.DOWN:
-            self.heading = Heading.RIGHT
-        elif self.heading == Heading.RIGHT:
-            self.heading = Heading.UP
-        self.render()
-
-    def turn_right(self):
-        if self.heading == Heading.UP:
-            self.heading = Heading.RIGHT
-        elif self.heading == Heading.LEFT:
-            self.heading = Heading.UP
-        elif self.heading == Heading.DOWN:
-            self.heading = Heading.LEFT
-        elif self.heading == Heading.RIGHT:
-            self.heading = Heading.DOWN
-        self.render()
-
-    def get_coordinates_ahead(self) -> Tuple[int, int]:
-        if self.heading == Heading.UP:
-            return self.position[0] - 1, self.position[1]
-        elif self.heading == Heading.LEFT:
-            return self.position[0], self.position[1] - 1
-        elif self.heading == Heading.DOWN:
-            return self.position[0] + 1, self.position[1]
-        elif self.heading == Heading.RIGHT:
-            return self.position[0], self.position[1] + 1
-
-    def get_coordinates_left(self) -> Tuple[int, int]:
-        if self.heading == Heading.UP:
-            return self.position[0], self.position[1] - 1
-        elif self.heading == Heading.LEFT:
-            return self.position[0] + 1, self.position[1]
-        elif self.heading == Heading.DOWN:
-            return self.position[0], self.position[1] + 1
-        elif self.heading == Heading.RIGHT:
-            return self.position[0] - 1, self.position[1]
-
-    def get_coordinates_right(self) -> Tuple[int, int]:
-        if self.heading == Heading.UP:
-            return self.position[0], self.position[1] + 1
-        elif self.heading == Heading.LEFT:
-            return self.position[0] - 1, self.position[1]
-        elif self.heading == Heading.DOWN:
-            return self.position[0], self.position[1] - 1
-        elif self.heading == Heading.RIGHT:
-            return self.position[0] + 1, self.position[1]
-
-    def get_cell_at(self, coordinates: Tuple[int, int]) -> Cell:
-        return self.cells[coordinates[0]][coordinates[1]]
-
-    def get_cell_ahead(self) -> Cell:
-        return self.get_cell_at(self.get_coordinates_ahead())
-
-    def get_cell_left(self) -> Cell:
-        return self.get_cell_at(self.get_coordinates_left())
-
-    def get_cell_right(self) -> Cell:
-        return self.get_cell_at(self.get_coordinates_right())
-
-    def move(self):
-        new_coordinates = self.get_coordinates_ahead()
-        cell = self.get_cell_at(new_coordinates)
-        if cell == Cell.WALL:
-            raise Exception("We just hit a wall!")
-        elif cell == Cell.EXIT:
-            raise Exception("Congratulations!")
-        self.position = new_coordinates
-        self.render()
-
-    def render(self):
-        if self.skip_render:
-            return
-        line = 0
-        column = 0
-        for line_data in self.cells:
-            for cell in line_data:
-                if line == self.position[0] and column == self.position[1]:
-                    print(self.heading.value, end="")
-                else:
-                    print(cell.value, end="")
-                column += 1
-            print("")
-            line += 1
-            column = 0
-        time.sleep(1)
-
-
-def load_from_file(filename: str) -> Board:
-    line: int
-    line = 0
-    column = 0
-    data: List[List[Cell]]
-    data = []
-    position = (0, 0)
-    with open(filename) as f:
-        line_data: List[Cell]
-        line_data = []
-        byte = f.read(1)
-        while byte != "":
-            byte = f.read(1)
-            if byte == " ":
-                line_data.append(Cell.CLEAR)
-                column += 1
-            elif byte == "S":
-                line_data.append(Cell.START)
-                position = (line, column)
-                column += 1
-            elif byte == "E":
-                line_data.append(Cell.EXIT)
-                column += 1
-            elif byte == "X":
-                line_data.append(Cell.WALL)
-                column += 1
-            elif byte == "\n":
-                line += 1
-                column = 0
-                data.append(line_data)
-                line_data = []
-    data.append(line_data)
-    return Board(False, data, position, Heading.UP)
-
-
-def play(filename: str, algo):
+    0 means the exit was reached, 1 means the run was aborted (wall hit or
+    step limit). Invalid input raises before the loop starts.
+    """
     board = load_from_file(filename)
+    board.render_delay = delay
+
+    if delay > 0 and sys.stdout.isatty():
+        sys.stdout.write("\033[2J\033[H")
+        sys.stdout.flush()
     board.render()
-    while True:
-        algo(board)
+
+    for step in range(1, max_steps + 1):
+        try:
+            algorithm(board)
+        except ExitReached:
+            print(f"\nReached the exit after {step} step(s).")
+            return 0
+        except WallHit:
+            row, column = board.get_coordinates_ahead()
+            print(f"\nHit a wall at ({row}, {column}) after {step} step(s).")
+            return 1
+
+    print(f"\nStep limit of {max_steps} reached at {board.position}.")
+    return 1
+
+
+def _non_negative_float(value: str) -> float:
+    try:
+        parsed = float(value)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"{value!r} is not a number") from None
+    if parsed < 0:
+        raise argparse.ArgumentTypeError("must be zero or greater")
+    return parsed
+
+
+def _positive_int(value: str) -> int:
+    try:
+        parsed = int(value)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"{value!r} is not an integer") from None
+    if parsed < 1:
+        raise argparse.ArgumentTypeError("must be one or greater")
+    return parsed
+
+
+def parse_args(argv: Optional[List[str]] = None) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(
+        description="Run the maze-solving algorithm from algo.py."
+    )
+    parser.add_argument(
+        "maze",
+        nargs="?",
+        default="maze.txt",
+        help="maze file (default: maze.txt)",
+    )
+    parser.add_argument(
+        "-d",
+        "--delay",
+        type=_non_negative_float,
+        default=1.0,
+        metavar="SECONDS",
+        help="seconds between frames (default: 1.0; 0 disables the animation)",
+    )
+    parser.add_argument(
+        "-s",
+        "--max-steps",
+        type=_positive_int,
+        default=DEFAULT_MAX_STEPS,
+        metavar="N",
+        help=f"algorithm calls before giving up (default: {DEFAULT_MAX_STEPS})",
+    )
+    return parser.parse_args(argv)
+
+
+def main(argv: Optional[List[str]] = None) -> int:
+    args = parse_args(argv)
+    try:
+        return play(
+            args.maze,
+            algo.algo,
+            delay=args.delay,
+            max_steps=args.max_steps,
+        )
+    except (OSError, ValueError) as error:
+        print(f"error: {error}", file=sys.stderr)
+        return 2
 
 
 if __name__ == "__main__":
-    play("maze.txt", algo.algo)
+    sys.exit(main())
